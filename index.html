@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PMS Spring 2026 PM Tracker</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 20px;
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+        }
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 1.1em;
+        }
+        .stats {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 25px;
+            flex-wrap: wrap;
+        }
+        .stat-card {
+            flex: 1;
+            min-width: 200px;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            color: white;
+            font-weight: bold;
+        }
+        .stat-card.total { background: linear-gradient(135deg, #667eea, #764ba2); }
+        .stat-card.complete { background: linear-gradient(135deg, #56ab2f, #a8e063); }
+        .stat-card.pending { background: linear-gradient(135deg, #f09819, #edde5d); }
+        .stat-card h3 { font-size: 2em; margin-bottom: 5px; }
+        .stat-card p { font-size: 0.9em; opacity: 0.9; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        th {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            padding: 15px;
+            text-align: left;
+            font-weight: bold;
+            position: sticky;
+            top: 0;
+        }
+        td {
+            padding: 12px 15px;
+            border-bottom: 1px solid #eee;
+        }
+        tr:hover {
+            background-color: #f5f5f5;
+        }
+        .status-checkbox {
+            width: 20px;
+            height: 20px;
+            cursor: pointer;
+        }
+        .complete-row {
+            background-color: #e8f5e9 !important;
+        }
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #667eea;
+            font-size: 1.2em;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔧 PMS Spring 2026 PM Tracker</h1>
+        <p class="subtitle">Progressive Mechanical Services - Real-time Job Tracking</p>
+        
+        <div class="stats">
+            <div class="stat-card total">
+                <h3 id="totalJobs">0</h3>
+                <p>Total Jobs</p>
+            </div>
+            <div class="stat-card complete">
+                <h3 id="completeJobs">0</h3>
+                <p>Completed</p>
+            </div>
+            <div class="stat-card pending">
+                <h3 id="pendingJobs">0</h3>
+                <p>Pending</p>
+            </div>
+        </div>
+
+        <div id="loading" class="loading">Loading jobs...</div>
+        <table id="jobsTable" style="display:none;">
+            <thead>
+                <tr>
+                    <th>Status</th>
+                    <th>Account</th>
+                    <th>Location</th>
+                    <th>PM Tech</th>
+                    <th>PM Date</th>
+                    <th>Notes</th>
+                </tr>
+            </thead>
+            <tbody id="jobsBody">
+            </tbody>
+        </table>
+    </div>
+
+    <script>
+        const SUPABASE_URL = 'https://uukkzxirjrkpamastqyh.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV1a2t6eGlyanJrcGFtYXN0cXloIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY2NDA3OTQsImV4cCI6MjA5MjIxNjc5NH0.bCQq4CSKnHw4Ybd1_TcEnSeCOtNu-K15UKvJP51JQnk';
+        
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        
+        let jobs = [];
+
+        async function loadJobs() {
+            try {
+                const { data, error } = await supabase
+                    .from('pm_jobs')
+                    .select('*')
+                    .order('id', { ascending: true });
+                
+                if (error) throw error;
+                
+                jobs = data;
+                renderJobs();
+                updateStats();
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('jobsTable').style.display = 'table';
+            } catch (error) {
+                console.error('Error loading jobs:', error);
+                document.getElementById('loading').textContent = 'Error loading jobs. Please refresh.';
+            }
+        }
+
+        function renderJobs() {
+            const tbody = document.getElementById('jobsBody');
+            tbody.innerHTML = '';
+            
+            jobs.forEach(job => {
+                const row = document.createElement('tr');
+                if (job.status === 'Complete') {
+                    row.className = 'complete-row';
+                }
+                
+                row.innerHTML = `
+                    <td>
+                        <input type="checkbox" 
+                               class="status-checkbox" 
+                               ${job.status === 'Complete' ? 'checked' : ''}
+                               onchange="toggleStatus(${job.id}, this.checked)">
+                    </td>
+                    <td>${job.account || ''}</td>
+                    <td>${job.location || ''}</td>
+                    <td>${job.pm_tech || ''}</td>
+                    <td>${job.pm_date || ''}</td>
+                    <td>${job.notes || ''}</td>
+                `;
+                
+                tbody.appendChild(row);
+            });
+        }
+
+        async function toggleStatus(jobId, isComplete) {
+            const newStatus = isComplete ? 'Complete' : 'Pending';
+            
+            try {
+                const { error } = await supabase
+                    .from('pm_jobs')
+                    .update({ status: newStatus })
+                    .eq('id', jobId);
+                
+                if (error) throw error;
+                
+                const job = jobs.find(j => j.id === jobId);
+                if (job) {
+                    job.status = newStatus;
+                    renderJobs();
+                    updateStats();
+                }
+            } catch (error) {
+                console.error('Error updating status:', error);
+                alert('Failed to update status. Please try again.');
+                loadJobs();
+            }
+        }
+
+        function updateStats() {
+            const total = jobs.length;
+            const complete = jobs.filter(j => j.status === 'Complete').length;
+            const pending = total - complete;
+            
+            document.getElementById('totalJobs').textContent = total;
+            document.getElementById('completeJobs').textContent = complete;
+            document.getElementById('pendingJobs').textContent = pending;
+        }
+
+        // Subscribe to real-time changes
+        const channel = supabase
+            .channel('pm_jobs_changes')
+            .on(
+                'postgres_changes',
+                { event: '*', schema: 'public', table: 'pm_jobs' },
+                (payload) => {
+                    console.log('Change received!', payload);
+                    loadJobs();
+                }
+            )
+            .subscribe();
+
+        // Load jobs on page load
+        loadJobs();
+    </script>
+</body>
+</html>
